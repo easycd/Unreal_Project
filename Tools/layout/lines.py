@@ -14,6 +14,7 @@ class Plant(Layout):
         super().__init__()
         self.rng = random.Random(seed)
         self.robots = {}
+        self.body_yaw = 0
 
     def robot(self, zone, tool, x, y, yaw, folder, z=0.6, riser=True, pose=None):
         pose = pose or self.rng.choice(POSES[tool])
@@ -54,9 +55,9 @@ class Plant(Layout):
         if conveyor:
             self.put('SkidConveyor_600', x, y, 0, 0, folder)
             if body:
-                self.put('Skid', x, y, Z_SKID, 0, folder)
+                self.put('Skid', x, y, Z_SKID, self.body_yaw, folder)
         if body:
-            self.put(body, x, y, Z_BODY, 0, folder)
+            self.put(body, x, y, Z_BODY, self.body_yaw, folder)
         for side in (-1, 1):
             mine = [r for r in robots if r[1] == side]
             if plat and mine:
@@ -99,10 +100,10 @@ class Plant(Layout):
             self.fence_cross(x, y - D_FENCE, y + D_FENCE - 0.2, name + '/Fence', gap=(y - 1.8, y + 1.8))
         return xs
 
-    def cell(self, zone, x, y, folder, part, tools, jig='JigStation', z_part=0.95, half=5.0):
+    def cell(self, zone, x, y, folder, part, tools, jig='JigStation', z_part=0.95, half=5.0, half_y=5.0, part_yaw=0):
         """독립 용접 셀: 지그 + 둘러선 로봇 + 사방 펜스."""
         self.put(jig, x, y, 0, 0, folder)
-        self.put(part, x, y, z_part, 0, folder)
+        self.put(part, x, y, z_part, part_yaw, folder)
         n = len(tools)
         per = (n + 1) // 2
         for i, tool in enumerate(tools):
@@ -112,16 +113,16 @@ class Plant(Layout):
             dx = (k - (cnt - 1) / 2) * 1.9
             yaw = 90 if side < 0 else -90
             self.robot(zone, tool, x + dx, y + side * 2.5, yaw, folder, 0.6)
-            self.put('Controller', x - half + 0.9 + i * 1.1, y + half + 0.9, 0, -90, folder)
+            self.put('Controller', x - half + 0.9 + i * 1.1, y + half_y + 0.9, 0, -90, folder)
             if tool.startswith('Spot') and i % 2 == 0:
                 self.put('TipDresser', x + dx + 0.95, y + side * 3.3, 0, yaw, folder)
-        self.fence_run(x - half, x + half, y - half, folder, [x - 1])
-        self.fence_run(x - half, x + half, y + half, folder)
-        self.fence_cross(x - half, y - half, y + half - 0.2, folder)
-        self.fence_cross(x + half, y - half, y + half - 0.2, folder)
-        self.put('HmiStand', x - 2.4, y - half - 0.6, 0, 90, folder)
-        self.put('PartRack', x + 2.6, y - half - 1.2, 0, 0, folder)
-        self.put('SignalTower', x - half, y - half, 2.2, 0, folder)
+        self.fence_run(x - half, x + half, y - half_y, folder, [x - 1])
+        self.fence_run(x - half, x + half, y + half_y, folder)
+        self.fence_cross(x - half, y - half_y, y + half_y - 0.2, folder)
+        self.fence_cross(x + half, y - half_y, y + half_y - 0.2, folder)
+        self.put('HmiStand', x - 2.4, y - half_y - 0.6, 0, 90, folder)
+        self.put('PartRack', x + 2.6, y - half_y - 1.2, 0, 0, folder)
+        self.put('SignalTower', x - half, y - half_y, 2.2, 0, folder)
 
 
 W6 = [(-1.9, -1, 'SpotX'), (0, -1, 'SpotC'), (1.9, -1, 'SpotX'), (-1.9, 1, 'SpotC'), (0, 1, 'SpotX'), (1.9, 1, 'SpotC')]
@@ -211,7 +212,138 @@ def body_build():
     return P
 
 
-STAGES = {'03_floor_side': floor_side, '04_body_build': body_build}
+H4 = [(-1.3, -1, 'Hem'), (1.3, -1, 'Hem'), (-1.3, 1, 'Hem'), (1.3, 1, 'Hem')]
+AISLE_X = [(10, 12, 150), (172, 14, 154), (327, 12, 150)]          # (x, y0, y1) 남북 통로 중심선
+AISLE_Y = [(12, 20, 320), (156, 20, 320), (50.2, 22, 160), (117.7, 22, 160), (50.2, 182, 316), (121.2, 182, 316)]
+
+
+def moving_complete():
+    """5단계: 무빙 파트 셀, 바디 컴플리트 라인, 품질실, 부품 창고, AGV."""
+    P = Plant(seed=23)
+    R = P.rng
+    # ---- 무빙 파트 셀 8개 (도어 4, 후드, 테일게이트, 펜더 2)
+    parts = [('Door_FrontLH', 0.0), ('Door_FrontRH', 0.0), ('Door_RearLH', 0.0), ('Door_RearRH', 0.0),
+             ('Hood', 0.0), ('Tailgate', 0.0), ('FenderLH', 0.0), ('FenderRH', 0.0)]
+    tools = ['Hem', 'Hem', 'Seal', 'SpotC', 'Grip', 'Hem', 'Hem', 'Seal', 'SpotC', 'Grip']
+    for i, (part, yaw) in enumerate(parts):
+        x = 190 + 14 * i
+        P.cell('Moving', x, 105.5, 'Moving/Cell%d_%s' % (i + 1, part), part, tools, jig='JigSmall', z_part=1.0, half=6.0)
+        P.put('PartRack', x - 2.6, 98.4, 0, 0, 'Moving/Cell%d_%s' % (i + 1, part))
+    # ---- 바디빌드 → 컴플리트 EMS 횡이송
+    Y = 132
+    for y in range(87, 130, 6):
+        P.put('EmsRail_600', 315.4, y, 6.2, 90, 'Complete/Transfer')
+    for y in (99, 117):
+        P.put('EmsCarrier', 315.4, y, 6.2, 90, 'Complete/Transfer')
+        P.put('Body_Roofed', 315.4, y, 2.5, -90, 'Complete/Transfer')
+    P.put('Lifter', 315.4, Y, 0, 180, 'Complete/Transfer')
+    P.put('SkidConveyor_600', 312, Y, 0, 0, 'Complete/Transfer')
+    # ---- 컴플리트 라인: 서쪽으로 흐른다
+    P.body_yaw = 180
+    specs = [G2, G4, G4, G4, G4, W4, H4, V4, V4, V2]
+    body = ['Body_Roofed'] * 3 + ['Body_Complete'] * 7
+    xs = P.line('Complete', 'Complete/Main', 306, Y, specs, body, direction=-1)
+    for x in (xs[7], xs[8]):                          # 외관 검사 조명 터널
+        for dy, z in ((-2.0, 3.0), (-1.2, 3.45), (0, 3.6), (1.2, 3.45), (2.0, 3.0)):
+            for dx in (-1.3, 1.3):
+                P.put('LinearLight', x + dx, Y + dy, z, 0, 'Complete/Main/LightTunnel')
+    # 수정·피니시 구간 (사람 작업, 로봇 없음)
+    for i in range(5):
+        x = xs[-1] - 6 * (i + 1)
+        P.station('Complete', x, Y, 'Complete/Finish/ST%02d' % (i + 1), 'Body_Complete', hmi=(i % 2 == 0))
+        for dy in (-2.2, 2.2):
+            P.put('LinearLight', x, Y + dy, 3.2, 0, 'Complete/Finish/Light')
+            P.put('LinearLight', x + 2.6, Y + dy, 3.2, 0, 'Complete/Finish/Light')
+        P.put('PalletBox', x + 1.5, Y - 3.4, 0, 0, 'Complete/Finish/ST%02d' % (i + 1))
+    # 도장공장행 반출: 리프터로 올려 북쪽 벽으로
+    x_out = xs[-1] - 6 * 6
+    P.put('SkidConveyor_600', x_out, Y, 0, 0, 'Complete/Out')
+    P.put('Skid', x_out, Y, Z_SKID, 180, 'Complete/Out')
+    P.put('Lifter', x_out - 5.6, Y, 0, 180, 'Complete/Out')
+    for y in range(135, 166, 6):
+        P.put('EmsRail_600', x_out - 5.6, y, 6.2, 90, 'Complete/Out')
+    for y in (141, 156):
+        P.put('EmsCarrier', x_out - 5.6, y, 6.2, 90, 'Complete/Out')
+        P.put('Body_Complete', x_out - 5.6, y, 2.5, 90, 'Complete/Out')
+    P.body_yaw = 0
+    # ---- 품질실 (CMM 2기)
+    q = 'Quality/Room'
+    x0, x1, y0, y1 = 262, 286, 22, 44
+    P.box('FloorBlue', x0, y0, x1, y1, 0.02, 0.01, q)
+    for (ax, ay, bx, by) in ((x0, y0, x1, y0 + 0.12), (x0, y1 - 0.12, 271, y1), (275, y1 - 0.12, x1, y1),
+                             (x0, y0, x0 + 0.12, y1), (x1 - 0.12, y0, x1, y1)):
+        P.box('WallPanel', ax, ay, bx, by, 0, 1.0, q)
+        P.box('Glass', ax, ay, bx, by, 1.0, 3.0, q)
+        P.box('WallPanel', ax, ay, bx, by, 4.0, 0.8, q)
+    P.box('WallPanel', 271, y1 - 0.12, 275, y1, 2.6, 2.2, q)             # 출입구 상부
+    P.box('WallPanel', x0 - 0.2, y0 - 0.2, x1 + 0.2, y1 + 0.2, 4.8, 0.2, q)
+    for cx in (x0, x1):
+        for cy in (y0, y1):
+            P.box('EquipGray', cx - 0.15, cy - 0.15, cx + 0.15, cy + 0.15, 0, 4.8, q)
+    for i, cx in enumerate((268, 280)):
+        c = 'Quality/CMM%d' % (i + 1)
+        P.box('EquipGray', cx - 3.6, 31.3, cx + 3.6, 34.7, 0, 0.45, c)   # 정반
+        P.put('Body_Complete', cx, 33, 0.62, 0, c)
+        for sy in (-1.95, 1.95):                                          # 브리지 기둥
+            P.box('LineWhite', cx + 0.9, 33 + sy - 0.2, cx + 1.4, 33 + sy + 0.2, 0, 3.35, c)
+        P.box('LineWhite', cx + 0.85, 30.8, cx + 1.45, 35.2, 3.35, 0.5, c)   # 브리지 빔
+        P.box('EquipGray', cx + 0.55, 32.3, cx + 0.85, 32.6, 2.3, 1.5, c)    # 측정 축
+        P.put('HmiStand', cx - 2.5, 29.8, 0, 90, c)
+        P.put('LinearLight', cx, 33, 4.7, 0, c)
+        P.put('LinearLight', cx, 36.5, 4.7, 0, c)
+        P.put('LinearLight', cx, 29.5, 4.7, 0, c)
+    for x in (264.5, 267, 281, 283.5):
+        P.put('Controller', x, 42.8, 0, -90, q)
+    P.put('AndonBoard', 273, y1 + 0.3, 3.9, 180, q)
+    # ---- 부품 창고 (프레스 판넬 랙과 팔레트)
+    for r, y in enumerate((26.5, 29.3, 34.5, 37.3, 42.5, 45.3)):
+        for k in range(19):
+            x = 186 + 3.6 * k
+            if R.random() < 0.9:
+                P.put('PartRack', x, y, 0, 0, 'Logistics/Supermarket/Row%d' % (r + 1))
+    for k in range(10):                                 # 정비 구역 팔레트
+        for j in range(3):
+            x, y = 292 + 2.6 * k, 26 + 2.4 * j
+            P.put('PalletBox', x, y, 0, 0, 'Logistics/Pallets')
+            if R.random() < 0.6:
+                P.put('PalletBox', x, y, 0.75, 0, 'Logistics/Pallets')
+    for k in range(8):                                  # 정비용 예비 건과 드레서
+        P.put('Controller', 293 + 1.2 * k, 44, 0, -90, 'Logistics/Maintenance')
+    for k in range(6):
+        P.put('TipDresser', 305 + 1.4 * k, 44, 0, 0, 'Logistics/Maintenance')
+    # 서쪽 라인 옆 팔레트
+    for y in (22, 146):
+        for k in range(24):
+            if R.random() < 0.75:
+                P.put('PalletBox', 24 + 5.8 * k, y, 0, 0, 'Logistics/Pallets')
+    # ---- AGV 44대
+    spots = []
+    for x, y0, y1 in AISLE_X:
+        for _ in range(5):
+            s = R.choice((-1, 1))
+            spots.append((x + s * 1.6, R.uniform(y0, y1), 90 * s))
+    for y, x0, x1 in AISLE_Y:
+        n = 6 if x1 - x0 > 200 else 4
+        for _ in range(n):
+            s = R.choice((-1, 1))
+            spots.append((R.uniform(x0, x1), y + s * 0.9 if y not in (12, 156) else y + s * 2.2, 0 if s > 0 else 180))
+    spots = spots[:39]
+    for k in range(5):                                  # 충전 대기
+        spots.append((254 - 2.6 * k, 20.2, 90))
+        P.put('Controller', 254 - 2.6 * k, 21.9, 0, -90, 'Logistics/AGV/Charger')
+    for i, (x, y, yaw) in enumerate(spots):
+        P.put('AGV', x, y, 0, yaw, 'Logistics/AGV')
+        if i < 39:
+            load = R.random()
+            if load < 0.45:
+                P.put('PartRack', x, y, 0.36, yaw, 'Logistics/AGV')
+            elif load < 0.75:
+                P.put('PalletBox', x, y, 0.36, yaw, 'Logistics/AGV')
+    P.agv = len(spots)
+    return P
+
+
+STAGES = {'03_floor_side': floor_side, '04_body_build': body_build, '05_moving_complete': moving_complete}
 
 if __name__ == '__main__':
     import sys
@@ -219,4 +351,4 @@ if __name__ == '__main__':
         if len(sys.argv) > 2 and sys.argv[2] not in name:
             continue
         P = fn()
-        print(name, P.save(sys.argv[1] + '/' + name), P.robots, sum(P.robots.values()))
+        print(name, P.save(sys.argv[1] + '/' + name), P.robots, sum(P.robots.values()), 'AGV', P.count.get('AGV', 0))
