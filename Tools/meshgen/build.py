@@ -53,7 +53,7 @@ ASSETS.update({
     'SM_Controller': f.controller, 'SM_WeldTimer': f.weld_timer, 'SM_TipDresser': f.tip_dresser,
     'SM_HmiStand': f.hmi_stand, 'SM_SignalTower': f.signal_tower,
     'SM_Fence_200': lambda: f.fence_panel(200), 'SM_Fence_100': lambda: f.fence_panel(100),
-    'SM_FencePost': f.fence_post, 'SM_FenceGate': f.fence_gate,
+    'SM_FencePost': f.fence_post, 'SM_FenceGate': lambda: f.fence_gate(100),
     'SM_SkidConveyor_600': lambda: f.skid_conveyor(600), 'SM_Skid': f.skid,
     'SM_JigStation': f.jig_station, 'SM_JigSmall': lambda: f.jig_station(300, 180),
     'SM_FramingGate': f.framing_gate, 'SM_Lifter': f.lifter,
