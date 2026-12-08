@@ -30,7 +30,13 @@ class Layout:
         self.items.append(it)
 
     def box(self, mat, x0, y0, x1, y1, z=0.0, h=0.02, folder=''):
-        """바닥 사각형 (m). 단위 박스를 스케일해서 놓는다."""
+        """바닥 사각형 (m). 단위 박스를 스케일해서 놓는다.
+        한 변이 170m 를 넘으면 반으로 나눈다. 300m 급 박스는 에디터에서 조명이 검게 깨진다."""
+        if abs(x1 - x0) > 170:
+            xm = (x0 + x1) / 2
+            self.box(mat, x0, y0, xm, y1, z, h, folder)
+            self.box(mat, xm, y0, x1, y1, z, h, folder)
+            return
         self.put('Box_' + mat, (x0 + x1) / 2, (y0 + y1) / 2, z, 0, folder, (abs(x1 - x0), abs(y1 - y0), h))
 
     def save(self, prefix, chunk=500):

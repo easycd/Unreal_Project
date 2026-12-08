@@ -65,3 +65,11 @@ python Tools/meshgen/build.py <출력 폴더>     # 메시 OBJ
 python Tools/layout/building.py <출력 폴더>/02_building   # 건물 배치
 python Tools/layout/lines.py <출력 폴더>      # 라인 배치
 ```
+
+## 조명과 재질 메모
+
+- 태양광(디렉셔널 라이트)을 거의 수직으로 세우고 지붕, 트러스, 벽은 그림자를 끄게 했다. 천장등처럼 고르게 비추면서 설비 그림자는 남는다.
+- 품질실과 컴플리트 검사 구간에는 렉트 라이트를 따로 달았다.
+- 유리는 `M_GlassClear`(반투명)를 쓴다. `SM_Box_Glass`의 `M_Glass` 슬롯만 예외로 이 머티리얼을 지정한다.
+- 로봇 메시 18종은 Nanite를 켰다.
+- 한 변이 300m를 넘는 박스는 조명이 검게 깨져서 170m 이하로 나눠 놓는다 (`Tools/layout/core.py`의 `box`).
