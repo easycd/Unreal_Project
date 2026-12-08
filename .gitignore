@@ -17,3 +17,6 @@ Build/
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
 .DS_Store
+__pycache__/
+*.pyc
+SourceArt/
