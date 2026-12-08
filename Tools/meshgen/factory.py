@@ -504,3 +504,8 @@ def ems_carrier():
         a.add(box(6, 6, 40, 1, at=(x, 0, -188)), YEL)
         a.add(box(10, 14, 5, 1, at=(x, 4, -208)), ALU)
     return a
+
+
+def unit_box(mat):
+    """1m 정육면체 (바닥 중심 기준). 바닥, 라인 표시, 간단한 벽체에 스케일해서 쓴다."""
+    return Asm().add(box0(100, 100, 100), mat)

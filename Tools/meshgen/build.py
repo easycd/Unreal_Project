@@ -66,6 +66,9 @@ ASSETS.update({
     'SM_EmsRail_600': f.ems_rail, 'SM_EmsCarrier': f.ems_carrier,
 })
 
+for _m in ('FloorGray', 'FloorGreen', 'FloorBlue', 'LineYellow', 'LineWhite', 'Concrete', 'WallPanel', 'Glass', 'EquipGray'):
+    ASSETS['SM_Box_' + _m] = lambda _m=_m: f.unit_box('M_' + _m)
+
 if __name__ == '__main__':
     out = sys.argv[1]
     flt = sys.argv[2] if len(sys.argv) > 2 else ''
