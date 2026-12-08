@@ -90,7 +90,8 @@ class Plant(Layout):
             self.station(zone, x, y, '%s/ST%02d' % (name, i + 1), b, sp, hmi=(i % 2 == 0), **((extra or {}).get(i, {})))
             if i % 4 == 1:
                 self.put('Stairs_450', x - 2.6, y - D_FENCE + 0.55, 0, 0, '%s/Stairs' % name)
-                self.put('AndonBoard', x, y - D_FENCE, 5.6, 0, '%s/Andon' % name)
+                ax = x + (3 if x % 24 == 0 else 0)          # 기둥 열과 겹치면 옆으로 비킨다
+                self.put('AndonBoard', ax, y - D_FENCE, 5.6, 0, '%s/Andon' % name)
         a, b = min(xs) - PITCH / 2, max(xs) + PITCH / 2
         self.span = (a, b)
         gates = [x + 1 for i, x in enumerate(xs) if i % 3 == 0]
