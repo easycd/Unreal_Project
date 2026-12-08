@@ -271,46 +271,88 @@ def _smooth_groups(mesh, angle_deg):
     return color[comp], comp
 
 
+def tag(obj, link, w=None):
+    """애니메이션용 링크 번호를 메시에 붙인다. w 를 주면 정점마다 다음 링크와 섞는 비율(0~1)."""
+    items = obj.items if isinstance(obj, Asm) else [(obj, None)]
+    for m, _ in items:
+        if w is None:
+            m.metadata['u'] = (link + 0.05) / 8.0
+        else:
+            ww = np.clip(np.asarray(w(m.vertices) if callable(w) else w, dtype=float), 0, 1)
+            m.metadata['u'] = (link + 0.05 + 0.9 * ww) / 8.0
+    return obj
+
+
+def _chunks(meshes):
+    """재질 하나에 속한 메시들을 링크 값별로 묶는다. (메시, 정점별 u) 목록."""
+    groups, out = {}, []
+    for m in meshes:
+        u = m.metadata.get('uv', m.metadata.get('u'))
+        if isinstance(u, np.ndarray):
+            out.append((m.copy(), u))
+        else:
+            groups.setdefault(u, []).append(m)
+    for u, ms in groups.items():
+        m = trimesh.util.concatenate(ms) if len(ms) > 1 else ms[0].copy()
+        m.merge_vertices()
+        out.append((m, u))
+    return out
+
+
 def write_obj(asm, path, smooth_angle=38):
-    """Asm 을 OBJ 로 저장. Y 를 뒤집어 언리얼 좌표와 맞춘다."""
+    """Asm 을 OBJ 로 저장. Y 를 뒤집어 언리얼 좌표와 맞춘다. 링크 번호가 있으면 UV 의 u 에 싣는다."""
     name = os.path.splitext(os.path.basename(path))[0]
     by_mat = {}
     for m, k in asm.items:
         by_mat.setdefault(k, []).append(m)
+    uv = any(m.metadata.get('u') is not None or m.metadata.get('uv') is not None for m, _ in asm.items)
     lines = ['mtllib %s.mtl' % name, 'o %s' % name]
     vo, no = 1, 1
     for mat, meshes in by_mat.items():
-        m = trimesh.util.concatenate(meshes) if len(meshes) > 1 else meshes[0].copy()
-        m.merge_vertices()
-        m.update_faces(m.nondegenerate_faces())
-        sg, comp = _smooth_groups(m, smooth_angle)
-        # 면-정점 노멀: 같은 그룹 안에서 면적 가중 평균
-        fn = m.face_normals * m.area_faces[:, None]
-        key = comp[:, None] * (len(m.vertices) + 1) + m.faces
-        uniq, inv = np.unique(key.ravel(), return_inverse=True)
-        acc = np.zeros((len(uniq), 3))
-        np.add.at(acc, inv, np.repeat(fn, 3, axis=0))
-        acc /= np.maximum(np.linalg.norm(acc, axis=1), 1e-12)[:, None]
-        ni = inv.reshape(-1, 3)
-        v = m.vertices * [1, -1, 1]
-        n = acc * [1, -1, 1]
-        lines += ['v %.3f %.3f %.3f' % tuple(p) for p in v]
-        lines += ['vn %.4f %.4f %.4f' % tuple(p) for p in n]
+        faces = []
+        sgo = 0
+        for m, u in _chunks(meshes):
+            m.update_faces(m.nondegenerate_faces())
+            if isinstance(u, np.ndarray) and len(u) != len(m.vertices):
+                raise ValueError('링크 값 개수가 정점 수와 다름: ' + name)
+            sg, comp = _smooth_groups(m, smooth_angle)
+            # 면-정점 노멀: 같은 그룹 안에서 면적 가중 평균
+            fn = m.face_normals * m.area_faces[:, None]
+            key = comp[:, None] * (len(m.vertices) + 1) + m.faces
+            uniq, inv = np.unique(key.ravel(), return_inverse=True)
+            acc = np.zeros((len(uniq), 3))
+            np.add.at(acc, inv, np.repeat(fn, 3, axis=0))
+            acc /= np.maximum(np.linalg.norm(acc, axis=1), 1e-12)[:, None]
+            ni = inv.reshape(-1, 3)
+            v = m.vertices * [1, -1, 1]
+            n = acc * [1, -1, 1]
+            lines += ['v %.3f %.3f %.3f' % tuple(p) for p in v]
+            lines += ['vn %.4f %.4f %.4f' % tuple(p) for p in n]
+            if uv:
+                if isinstance(u, np.ndarray) and u.ndim == 2:
+                    lines += ['vt %.5f %.5f' % tuple(x) for x in u]
+                else:
+                    uu = np.full(len(v), 0.05 / 8.0 if u is None else u) if not isinstance(u, np.ndarray) else u
+                    lines += ['vt %.5f 0.5' % x for x in uu]
+            for fi in np.argsort(sg, kind='stable'):
+                a, b, c = m.faces[fi] + vo
+                na, nb, nc = ni[fi] + no
+                faces.append((sg[fi] + sgo, a, c, b, na, nc, nb))
+            vo += len(v)
+            no += len(n)
+            sgo += 31 if uv else 0
         lines.append('usemtl %s' % mat)
-        order = np.argsort(sg, kind='stable')
         cur = None
-        for fi in order:
-            if sg[fi] != cur:
-                cur = sg[fi]
+        for g, a, c, b, na, nc, nb in faces:
+            if g != cur:
+                cur = g
                 lines.append('s %d' % cur)
-            a, b, c = m.faces[fi] + vo
-            na, nb, nc = ni[fi] + no
-            lines.append('f %d//%d %d//%d %d//%d' % (a, na, c, nc, b, nb))
-        vo += len(v)
-        no += len(n)
+            if uv:
+                lines.append('f %d/%d/%d %d/%d/%d %d/%d/%d' % (a, a, na, c, c, nc, b, b, nb))
+            else:
+                lines.append('f %d//%d %d//%d %d//%d' % (a, na, c, nc, b, nb))
     with open(path, 'w') as f:
         f.write('\n'.join(lines) + '\n')
     with open(os.path.splitext(path)[0] + '.mtl', 'w') as f:
         f.write(''.join('newmtl %s\nKd 0.6 0.6 0.6\n' % k for k in by_mat))
     return asm.tris()
-

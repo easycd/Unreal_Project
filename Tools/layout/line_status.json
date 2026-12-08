@@ -1,7 +1,0 @@
-{
-  "Floor":     {"name": "FLOOR LINE",      "plan": 480, "actual": 318, "uph": 59.2, "oee": 97.4},
-  "SideRH":    {"name": "SIDE RH LINE",    "plan": 480, "actual": 321, "uph": 59.6, "oee": 98.1},
-  "SideLH":    {"name": "SIDE LH LINE",    "plan": 480, "actual": 320, "uph": 59.5, "oee": 97.9},
-  "BodyBuild": {"name": "BODY BUILD LINE", "plan": 480, "actual": 315, "uph": 58.8, "oee": 96.8},
-  "Complete":  {"name": "BODY COMPLETE",   "plan": 480, "actual": 312, "uph": 58.6, "oee": 97.2}
-}

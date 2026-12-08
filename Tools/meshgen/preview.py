@@ -28,8 +28,8 @@ def render(asm, path, az=35, el=20, size=900):
     tri = xy[F]; z = P[:, 2][F]
     n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
-    L = np.array([0.4, -0.5, 0.75]); L /= np.linalg.norm(L)
-    sh = 0.35 + 0.65 * np.clip(n @ L, 0, 1)
+    L = up * 0.55 + right * 0.35 - fwd * 0.75; L /= np.linalg.norm(L)
+    sh = 0.3 + 0.7 * np.clip(n @ L, 0, 1)
     img = np.full((size, size, 3), 245, np.uint8); zb = np.full((size, size), 1e9)
     for i in np.where(n @ fwd < 0)[0]:
         t = tri[i]

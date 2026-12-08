@@ -451,7 +451,7 @@ def agv():
 
 
 def part_rack(n=8):
-    """판넬 운반 대차. 프레스 판넬을 세워 싣는다."""
+    """판넬 운반 대차. 프레스 판넬을 세워 싣는다. n=0 이면 빈 대차."""
     a = Asm()
     L, W, H = 240, 120, 170
     for sx in (-1, 1):
@@ -464,7 +464,7 @@ def part_rack(n=8):
             a.add(box(6, W, 6, 0.8, at=(s * (L / 2 - 3), 0, z)), 'M_RackBlue')
     a.add(box(L - 8, W - 8, 2, 0, at=(0, 0, 21)), GALV)
     for i in range(n):
-        x = -L / 2 + 22 + i * (L - 44) / (n - 1)
+        x = -L / 2 + 22 + i * (L - 44) / max(n - 1, 1)
         a.add(rot(box(3, W - 20, H - 30, 1), 6, Y).apply_translation([x, 0, 22 + (H - 30) / 2]), 'M_BodySteel')
         a.add(box(2, 4, 8, 0, at=(x - 6, 0, H + 6)), RUBBER)
     return a
@@ -503,6 +503,54 @@ def ems_carrier():
     for x in (-150, 0, 150):
         a.add(box(6, 6, 40, 1, at=(x, 0, -188)), YEL)
         a.add(box(10, 14, 5, 1, at=(x, 4, -208)), ALU)
+    return a
+
+
+LIFT_SIZES = [(50, 130), (50, 220), (50, 300), (50, 500), (130, 160), (180, 200), (180, 260), (230, 200)]
+
+
+def lift_frame(rx=130, ly=160, mast=480):
+    """드롭 리프터의 승강 프레임. 원점은 부품이 얹히는 윗면 중앙, X 가 앞뒤, Y 가 좌우. 마스트는 좌우 끝에서 위로 선다."""
+    a = Asm()
+    for s in (-1, 1):
+        a.add(box(rx, 6, 8, 1, at=(0, s * (ly / 2 - 3), -6)), YEL)
+        a.add(box(6, ly, 8, 1, at=(s * (rx / 2 - 3), 0, -6)), YEL)
+        a.add(sqtube(mast, 10, 10).apply_translation([0, s * (ly / 2 + 8), -10]), YEL)
+        a.add(box(max(rx, 40), 12, 14, 1.5, at=(0, s * (ly / 2 + 8), -6)), GRAY)
+        a.add(box(5, 5, 46, 0.8, at=(0, s * (ly / 2 - 3), 21)), GRAY)                 # 부품 가이드
+        a.add(box(9, 4, 9, 0.8, at=(0, s * (ly / 2 - 7), 40)), RUBBER)
+    for y in np.linspace(-ly / 2, ly / 2, max(3, int(ly / 55) + 1))[1:-1]:
+        a.add(box(rx - 8, 5, 6, 0.8, at=(0, y, -6)), YEL)
+        for s in (-1, 1):
+            a.add(box(8, 8, 2, 0.5, at=(s * (rx / 2 - 10), y, -1)), RUBBER)
+    a.add(box(10, ly + 26, 10, 1.5, at=(0, 0, mast - 15)), YEL)
+    return a
+
+
+def _face(w, h, y, flip):
+    """텍스처를 올리는 사각 면. flip 이면 +Y 쪽을 향한다."""
+    m = box(w, 0.2, h, 0, at=(0, y, 0))
+    u = (m.vertices[:, 0] / w + 0.5) if flip else (0.5 - m.vertices[:, 0] / w)
+    m.metadata['uv'] = np.c_[u, m.vertices[:, 2] / h + 0.5]
+    return m
+
+
+def sign_board(w=400, h=100, rod=260):
+    """공정 표지판. 양면에 글자가 들어가고 천장에서 내려 단다. 원점은 판 중앙."""
+    a = Asm()
+    a.add(box(w + 8, 8, h + 8, 1.5), DARK)
+    a.add(_face(w, h, -4.15, False), 'M_SignFace')
+    a.add(_face(w, h, 4.15, True), 'M_SignFace')
+    for s in (-1, 1):
+        a.add(cyl(1.8, rod, 8, at=(s * (w / 2 - 40), 0, h / 2 + 4)), STEEL)
+        a.add(box(12, 10, 4, 0.8, at=(s * (w / 2 - 40), 0, h / 2 + 5)), STEEL)
+    return a
+
+
+def andon_face(w=306, h=116):
+    """현황판 화면 위에 덧대는 글자 면. 표지판과 같은 아틀라스를 쓴다."""
+    a = Asm()
+    a.add(_face(w, h, -7.9, False), 'M_SignFace')
     return a
 
 

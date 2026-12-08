@@ -8,48 +8,45 @@ import numpy as np
 import car
 import factory as f
 import robot as rb
-from geo import Asm, T, write_obj
+from geo import Asm, tag, write_obj
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'anim'))
+import kin  # noqa: E402
 
 
-def recenter(a):
-    """바운딩 박스 바닥 중앙을 원점으로."""
-    lo, hi = a.bounds()
-    return a.xf(T(-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
+def grip_frame(part, mirror=False):
+    """차체 좌표에서 본 그리퍼 TCP 좌표계. X 가 부품 면 안쪽, Z 가 그리퍼 긴 변."""
+    p, n, a, tool = car.GRIP[part]
+    p, n, a = np.array(p, float), np.array(n, float), np.array(a, float)
+    if mirror:
+        p = p * [1, -1, 1]
+    x = -n
+    return kin.frame(np.c_[x, np.cross(a, x), a], p), tool
 
 
-ROBOT_SETS = {'SpotX': 'ABCD', 'SpotC': 'ABE', 'Grip': 'ACH', 'Seal': 'BE', 'Vision': 'AC', 'Laser': 'AB', 'Hem': 'BE'}
-PIVOTS = [(0, 0, 0), (0, 0, 0), tuple(rb.J2), tuple(rb.J3), (rb.J3[0], 0, rb.FZ), (rb.WX, 0, rb.FZ), (rb.WX, 0, rb.FZ)]
+def held(part, mirror=False):
+    """로봇이 든 부품. 영점 자세 로봇의 TCP 에 붙여서 링크 6 으로 내보낸다."""
+    G, tool = grip_frame(part, mirror)
+    T0 = kin.fk((0,) * 6, rb.TCP[tool])[2]
+    return tag(car.build(part).xf(T0 @ np.linalg.inv(G)), 6)
+
+
+SYMMETRIC = ('FrontModule', 'CenterFloor', 'RearFloor', 'SeatCross', 'Underbody', 'RoofBowsF', 'RoofBowsR',
+             'PackageTray', 'Roof', 'Hood', 'TrunkLid')
 
 ASSETS = {}
-for tool, poses in ROBOT_SETS.items():
-    for p in poses:
-        ASSETS['SM_Robot_%s_%s' % (tool, p)] = lambda tool=tool, p=p: rb.robot(rb.POSES[p], tool)
-for i, fn in enumerate(rb.PARTS):
-    ASSETS['SM_RobotPart_J%d' % i] = lambda i=i, fn=fn: fn().xf(T(*(-np.array(PIVOTS[i]))))
-for tool, fn in rb.TOOLS.items():
-    ASSETS['SM_Tool_' + tool] = fn
-
-for s in ('Floor', 'Framed', 'Roofed', 'Complete'):
-    ASSETS['SM_Body_' + s] = lambda s=s: car.stage(s)
-ASSETS.update({
-    'SM_Body_SideLH': lambda: recenter(car.side_panel()),
-    'SM_Body_SideRH': lambda: recenter(car.mirror_y(car.side_panel())),
-    'SM_Body_CenterFloor': lambda: recenter(car.center_floor()),
-    'SM_Body_RearFloor': lambda: recenter(car.rear_floor()),
-    'SM_Body_FrontEnd': lambda: recenter(car.front_end()),
-    'SM_Body_Roof': lambda: recenter(car.roof_panel()),
-    'SM_Door_FrontLH': lambda: recenter(car.door(True)),
-    'SM_Door_FrontRH': lambda: recenter(car.mirror_y(car.door(True))),
-    'SM_Door_RearLH': lambda: recenter(car.door(False)),
-    'SM_Door_RearRH': lambda: recenter(car.mirror_y(car.door(False))),
-    'SM_Hood': lambda: recenter(car.hood()),
-    'SM_Tailgate': lambda: recenter(car.tailgate()),
-    'SM_FenderLH': lambda: recenter(car.fender()),
-    'SM_FenderRH': lambda: recenter(car.mirror_y(car.fender())),
-})
+for tool in rb.TOOLS:
+    ASSETS['SM_RobotA_' + tool] = lambda tool=tool: rb.robot_anim(tool)
+for name in list(car.PARTS) + list(car.ASSY):
+    ASSETS['SM_G80_' + name] = lambda name=name: car.build(name)
+for name in car.GRIP:
+    ASSETS['SM_Held_' + name] = lambda name=name: held(name)
+    if name in SYMMETRIC:
+        ASSETS['SM_Held_%sM' % name] = lambda name=name: held(name, True)
 
 ASSETS.update({
     'SM_Riser_60': lambda: f.riser(60), 'SM_Riser_120': lambda: f.riser(120),
+    'SM_Riser_180': lambda: f.riser(180), 'SM_Riser_240': lambda: f.riser(240),
     'SM_Controller': f.controller, 'SM_WeldTimer': f.weld_timer, 'SM_TipDresser': f.tip_dresser,
     'SM_HmiStand': f.hmi_stand, 'SM_SignalTower': f.signal_tower,
     'SM_Fence_200': lambda: f.fence_panel(200), 'SM_Fence_100': lambda: f.fence_panel(100),
@@ -62,25 +59,30 @@ ASSETS.update({
     'SM_WallPanel_2400': f.wall_panel, 'SM_RoofPanel_2400': f.roof_panel, 'SM_DockDoor': f.dock_door,
     'SM_HighbayLight': f.highbay_light, 'SM_LinearLight': f.linear_light,
     'SM_CableTray_600': f.cable_tray, 'SM_Duct_600': f.duct, 'SM_FumeHood': f.fume_hood,
-    'SM_AndonBoard': f.andon_board, 'SM_AGV': f.agv, 'SM_PartRack': f.part_rack, 'SM_PalletBox': f.pallet_box,
-    'SM_EmsRail_600': f.ems_rail, 'SM_EmsCarrier': f.ems_carrier,
+    'SM_AndonBoard': f.andon_board, 'SM_AGV': f.agv, 'SM_PartRack': f.part_rack, 'SM_PartRackEmpty': lambda: f.part_rack(0),
+    'SM_PalletBox': f.pallet_box,
+    'SM_EmsRail_600': f.ems_rail, 'SM_EmsCarrier': f.ems_carrier, 'SM_Sign': f.sign_board, 'SM_AndonFace': f.andon_face,
 })
+for rx, ly in f.LIFT_SIZES:
+    ASSETS['SM_LiftFrame_%dx%d' % (rx, ly)] = lambda rx=rx, ly=ly: f.lift_frame(rx, ly)
 
-for _m in ('FloorGray', 'FloorGreen', 'FloorBlue', 'LineYellow', 'LineWhite', 'Concrete', 'WallPanel', 'Glass', 'EquipGray'):
+for _m in ('FloorGray', 'FloorGreen', 'FloorBlue', 'LineYellow', 'LineWhite', 'Concrete', 'WallPanel', 'Glass', 'EquipGray',
+           'SafetyYellow'):
     ASSETS['SM_Box_' + _m] = lambda _m=_m: f.unit_box('M_' + _m)
 
 if __name__ == '__main__':
     out = sys.argv[1]
-    flt = sys.argv[2] if len(sys.argv) > 2 else ''
+    flt = sys.argv[2].split(',') if len(sys.argv) > 2 else ['']
     os.makedirs(out, exist_ok=True)
-    info = {}
+    mf = os.path.join(out, 'manifest.json')
+    info = json.load(open(mf)) if os.path.exists(mf) else {}
     for name, fn in ASSETS.items():
-        if flt and flt not in name:
+        if not any(k in name for k in flt):
             continue
         a = fn()
         tris = write_obj(a, os.path.join(out, name + '.obj'))
         lo, hi = a.bounds()
         info[name] = {'tris': tris, 'min': [round(v, 1) for v in lo], 'max': [round(v, 1) for v in hi],
                       'mats': sorted({k for _, k in a.items})}
-    json.dump(info, open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
+    json.dump(info, open(mf, 'w'), indent=1)
     print(len(info), 'meshes,', sum(v['tris'] for v in info.values()), 'tris')

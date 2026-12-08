@@ -5,7 +5,7 @@ import numpy as np
 import trimesh
 
 from geo import (Asm, R, T, X, Y, Z, bolt_circle, box, box0, cyl, extrude, hull,
-                 lathe, mv, ring, rot, sphere, spline, sqtube, tube)
+                 lathe, mv, ring, rot, sphere, spline, sqtube, tag, tube)
 
 PAINT, DARK, STEEL, RUBBER = 'M_RobotPaint', 'M_RobotDark', 'M_Steel', 'M_Rubber'
 ACCENT, COPPER, ALU, HOSE = 'M_RobotAccent', 'M_Copper', 'M_Aluminum', 'M_HoseBlue'
@@ -230,51 +230,67 @@ def tool_spot_x():
 
 
 def tool_spot_c():
-    """C형 서보 스폿건."""
+    """C형 서보 스폿건. 목(개구부)이 전방을 향한다."""
     a = Asm()
     x0 = _adapter(a)
     a.add(box(30, 24, 28, 2.5, at=(x0 + 15, 0, 8)), GUN)
     for i in range(5):
         a.add(box(26, 25, 0.8, 0, at=(x0 + 15, 0, 0 + i * 4.2)), DARK)
     cx = x0 + 30
-    prof = [(0, 14), (46, 14), (50, 10), (50, -44), (46, -50), (4, -50), (0, -46), (0, -38),
-            (36, -38), (40, -34), (40, 2), (36, 6), (0, 6)]
+    prof = [(0, 14), (46, 14), (50, 10), (50, 6), (14, 6), (10, 2), (10, -34), (14, -38), (50, -38),
+            (50, -46), (46, -50), (4, -50), (0, -46)]
     c = extrude(prof, 7, axis='y')
     c.apply_translation([cx, -3.5, 0])
     a.add(c, COPPER)
-    a.merge(motor(6.5, 28, 'z', (cx + 14, 0, 14)))                       # 가압 서보 (위)
-    a.add(cyl(2.6, 26, 16, at=(cx + 14, 0, -20)), STEEL)                 # 가동 로드
-    a.add(cyl(2.0, 6, 16, at=(cx + 14, 0, -24)), COPPER)
-    a.add(lathe([(0, 0), (1.6, 0), (1.6, 2.4), (0.8, 3.4), (0, 3.4)], 16).apply_transform(R(180, X)).apply_translation([cx + 14, 0, -24]), COPPER)
-    a.add(cyl(2.2, 8, 16, at=(cx + 14, 0, -38)), COPPER)                 # 고정 전극
-    a.add(lathe([(0, 0), (1.6, 0), (1.6, 2.4), (0.8, 3.4), (0, 3.4)], 16).apply_translation([cx + 14, 0, -30]), COPPER)
+    ex = cx + 40
+    a.merge(motor(6.5, 28, 'z', (ex, 0, 14)))                            # 가압 서보 (위)
+    a.add(cyl(2.6, 26, 16, at=(ex, 0, -20)), STEEL)                      # 가동 로드
+    a.add(cyl(2.0, 6, 16, at=(ex, 0, -24)), COPPER)
+    a.add(lathe([(0, 0), (1.6, 0), (1.6, 2.4), (0.8, 3.4), (0, 3.4)], 16).apply_transform(R(180, X)).apply_translation([ex, 0, -24]), COPPER)
+    a.add(cyl(2.2, 8, 16, at=(ex, 0, -38)), COPPER)                      # 고정 전극
+    a.add(lathe([(0, 0), (1.6, 0), (1.6, 2.4), (0.8, 3.4), (0, 3.4)], 16).apply_translation([ex, 0, -30]), COPPER)
     for y in (-6, 6):
-        a.add(tube(spline([(x0 + 6, y, 22), (cx + 8, y * 1.5, 26), (cx + 30, y, 10), (cx + 44, y * 0.6, -20)], 16), 1.1, 8), HOSE)
+        a.add(tube(spline([(x0 + 6, y, 22), (cx + 8, y * 1.5, 26), (cx + 24, y, 18), (ex - 6, y * 0.6, 16)], 16), 1.1, 8), HOSE)
     return a
 
 
-def tool_gripper():
-    """패널 핸들링 그리퍼: 알루미늄 프레임 + 클램프 + 위치결정 핀."""
+def tool_gripper(hh=85, hw=55):
+    """패널 핸들링 그리퍼: 알루미늄 프레임 + 클램프 + 위치결정 핀. hh, hw 는 프레임 반높이·반폭."""
     a = Asm()
     x0 = _adapter(a, 10)
     a.add(cyl(6, 22, 20, 'x', at=(x0, 0, 0)), ALU)
     fx = x0 + 22
-    for y in (-55, 55):
-        a.add(sqtube(170, 8, 8, 'z').apply_translation([fx, y, -85]), ALU)
-    for z in (-80, 0, 80):
-        a.add(sqtube(118, 8, 8, 'y').apply_translation([fx, -59, z]), ALU)
+    for y in (-hw, hw):
+        a.add(sqtube(2 * hh, 8, 8, 'z').apply_translation([fx, y, -hh]), ALU)
+    for z in (-hh + 5, 0, hh - 5):
+        a.add(sqtube(2 * hw + 8, 8, 8, 'y').apply_translation([fx, -hw - 4, z]), ALU)
     a.add(box(10, 40, 40, 2, at=(fx - 4, 0, 0)), DARK)
-    for y in (-55, 55):
-        for z in (-70, 0, 70):
+    for y in (-hw, hw):
+        for z in (-hh + 15, 0, hh - 15):
             a.add(box(14, 9, 12, 1.5, at=(fx + 10, y, z)), DARK)          # 클램프 실린더
             a.add(cyl(3.2, 16, 12, 'x', at=(fx + 16, y, z)), STEEL)
             a.add(box(5, 10, 3, 0.6, at=(fx + 33, y, z + 3)), YELLOW)     # 클램프 암
             a.add(box(5, 10, 3, 0.6, at=(fx + 33, y, z - 3)), STEEL)
-    for y, z in ((-30, 40), (30, -40)):
+    for y, z in ((-hw * 0.55, hh * 0.47), (hw * 0.55, -hh * 0.47)):
         a.add(cyl(2.2, 18, 12, 'x', at=(fx + 4, y, z)), STEEL)
         a.add(lathe([(0, 0), (1.6, 0), (1.6, 3), (0.5, 5.5), (0, 5.5)], 12, 'x').apply_translation([fx + 22, y, z]), STEEL)
-    a.add(tube(spline([(x0 + 4, 8, 10), (fx + 2, 30, 40), (fx + 6, 52, 66)], 12), 1.2, 8), HOSE)
-    a.add(tube(spline([(x0 + 4, -8, 10), (fx + 2, -30, -40), (fx + 6, -52, -66)], 12), 1.2, 8), HOSE)
+    a.add(tube(spline([(x0 + 4, 8, 10), (fx + 2, hw * 0.55, hh * 0.47), (fx + 6, hw - 3, hh - 19)], 12), 1.2, 8), HOSE)
+    a.add(tube(spline([(x0 + 4, -8, 10), (fx + 2, -hw * 0.55, -hh * 0.47), (fx + 6, -hw + 3, -hh + 19)], 12), 1.2, 8), HOSE)
+    return a
+
+
+def tool_bolt():
+    """서보 너트러너: 힌지 볼트 체결용. 스핀들 2축."""
+    a = Asm()
+    x0 = _adapter(a, 8)
+    a.add(box(20, 26, 16, 2, at=(x0 + 10, 0, 0)), ALU)
+    for y in (-7, 7):
+        a.merge(motor(4.2, 22, 'x', (x0 + 2, y, 13)))
+        a.add(cyl(3.0, 30, 16, 'x', at=(x0 + 20, y, 0)), STEEL)
+        a.add(cyl(1.5, 14, 12, 'x', at=(x0 + 50, y, 0)), DARK)
+        a.add(cyl(2.0, 5, 6, 'x', at=(x0 + 62, y, 0)), STEEL)            # 소켓
+    a.add(box(6, 18, 5, 1, at=(x0 + 46, 0, 0)), ALU)
+    a.add(tube(spline([(x0 + 6, 0, 22), (x0 - 6, 0, 30), (x0 - 16, 0, 28)], 10), 1.6, 8), RUBBER)
     return a
 
 
@@ -330,8 +346,13 @@ def tool_hemming():
     return a
 
 
-TOOLS = {'SpotX': tool_spot_x, 'SpotC': tool_spot_c, 'Grip': tool_gripper, 'Seal': tool_sealer,
-         'Vision': tool_vision, 'Laser': tool_laser, 'Hem': tool_hemming}
+TOOLS = {'SpotX': tool_spot_x, 'SpotC': tool_spot_c, 'Grip': tool_gripper, 'GripS': lambda: tool_gripper(42, 32),
+         'Seal': tool_sealer, 'Vision': tool_vision, 'Laser': tool_laser, 'Hem': tool_hemming, 'Bolt': tool_bolt}
+
+# 툴 끝점(TCP): 장착면 기준 위치. 접근 방향은 +X.
+TCP = {'SpotX': (97.5, 0, 0), 'SpotC': (80.5, 0, -27), 'Grip': (70.5, 0, 0), 'GripS': (70.5, 0, 0), 'Seal': (68.5, 0, 0),
+       'Vision': (88.5, 0, 0), 'Laser': (74.5, 0, -14), 'Hem': (51.5, 0, -18), 'Bolt': (77.5, 0, 0)}
+HOME = (0, -35, 55, 0, 68, 0)       # 대기 자세 (툴을 아래로 내리고 몸 쪽으로 당긴다)
 
 
 def robot(q, tool=None):
@@ -344,6 +365,22 @@ def robot(q, tool=None):
     if tool:
         a.merge(TOOLS[tool](), tool_T)
         a.merge(dresspack(Ts, tool_T))
+    return a
+
+
+def robot_anim(tool=None):
+    """영점 자세 로봇. 정점마다 링크 번호를 실어서 머티리얼이 관절을 돌린다."""
+    Ts, tool_T = chain((0,) * 6)
+    a = Asm()
+    for i, fn in enumerate(PARTS):
+        a.merge(tag(fn(), i))
+    axis = BAL1 - BAL0
+    ln2 = float(axis @ axis)
+    a.merge(tag(balancer(BAL0, BAL1), 1, lambda v: ((v - BAL0) @ axis) / ln2))
+    if tool:
+        a.merge(tag(TOOLS[tool]().xf(tool_T), 6))
+        x0, x1 = WX - 34.0, FLANGE + 6.0
+        a.merge(tag(dresspack(Ts, tool_T), 3, lambda v: (v[:, 0] - x0) / (x1 - x0)))
     return a
 
 

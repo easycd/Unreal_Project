@@ -2,7 +2,7 @@
 import json
 import os
 
-CATS = {'Robot': ('Robot', 'Tool'), 'Body': ('Body', 'Door', 'Hood', 'Tailgate', 'Fender'),
+CATS = {'Robot': ('RobotA',), 'Body': ('G80', 'Held'),
         'Building': ('Column', 'Truss', 'Purlin', 'WallPanel', 'RoofPanel', 'DockDoor', 'HighbayLight', 'LinearLight',
                      'CableTray', 'Duct', 'Platform', 'Stairs', 'Box')}
 
@@ -19,15 +19,23 @@ class Layout:
         self.items = []
         self.count = {}
 
-    def put(self, asset, x, y, z=0.0, yaw=0.0, folder='', scale=None, cm=False):
-        """asset 은 SM_ 를 뺀 이름. x, y, z 는 m (cm=True 면 cm)."""
+    def put(self, asset, x, y, z=0.0, yaw=0.0, folder='', scale=None, cm=False, cpd=None, rot=None, bs=None):
+        """asset 은 SM_ 를 뺀 이름. x, y, z 는 m (cm=True 면 cm).
+        cpd 는 머티리얼로 넘기는 값(애니메이션 행, 보임 구간 등), rot 은 (pitch, yaw, roll), bs 는 바운드 배율."""
         k = 1 if cm else 100
         self.count[asset] = self.count.get(asset, 0) + 1
         it = {'a': asset_path(asset), 'n': '%s_%04d' % (asset, self.count[asset]),
               'p': [round(x * k, 1), round(y * k, 1), round(z * k, 1)], 'r': yaw, 'f': folder}
         if scale:
-            it['s'] = list(scale)
+            it['s'] = [round(v, 4) for v in scale]
+        if rot is not None:
+            it['r'] = [round(float(v), 3) for v in rot]
+        if cpd is not None:
+            it['c'] = [round(float(v), 5) for v in cpd]
+        if bs:
+            it['b'] = round(float(bs), 1)
         self.items.append(it)
+        return it
 
     def box(self, mat, x0, y0, x1, y1, z=0.0, h=0.02, folder=''):
         """바닥 사각형 (m). 단위 박스를 스케일해서 놓는다.
